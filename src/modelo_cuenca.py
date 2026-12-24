@@ -47,15 +47,22 @@ def niveles(nombre, codigo):
 def lluvias():
     """Historia guardada más los últimos 30 días y 16 de pronóstico (Open-Meteo)."""
     hist = pd.read_csv(DIR / "lluvia.csv", index_col="fecha", parse_dates=["fecha"])
+    params = dict(latitude=",".join(str(p[0]) for p in PUNTOS.values()),
+                  longitude=",".join(str(p[1]) for p in PUNTOS.values()),
+                  daily="precipitation_sum", past_days=30, forecast_days=16, timezone="America/Asuncion")
+    for intento in range(4):
+        try:
+            r = requests.get("https://api.open-meteo.com/v1/forecast", params=params, timeout=120)
+            r.raise_for_status()
+            break
+        except requests.RequestException:
+            if intento == 3:
+                raise
+            time.sleep(30 * (intento + 1))
     nuevo = {}
-    for nombre, (lat, lon) in PUNTOS.items():
-        r = requests.get("https://api.open-meteo.com/v1/forecast", params=dict(
-            latitude=lat, longitude=lon, daily="precipitation_sum", past_days=30, forecast_days=16,
-            timezone="America/Asuncion"), timeout=60)
-        r.raise_for_status()
-        d = r.json()["daily"]
+    for nombre, punto in zip(PUNTOS, r.json()):
+        d = punto["daily"]
         nuevo[nombre] = pd.Series(d["precipitation_sum"], index=pd.to_datetime(d["time"]))
-        time.sleep(1)
     nuevo = pd.DataFrame(nuevo)
     hoy = pd.Timestamp(date.today())
     total = nuevo.combine_first(hist).sort_index()
