@@ -1,0 +1,34 @@
+name: Cartografía de Concepción
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 11 * * *'
+  push:
+    paths:
+      - 'src/mapa_concepcion.py'
+      - '.github/workflows/mapa.yml'
+permissions:
+  contents: write
+concurrency:
+  group: mapa-concepcion
+  cancel-in-progress: false
+jobs:
+  mapa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy rasterio pystac-client pyarrow shapely
+      - run: python src/mapa_concepcion.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/exposicion.geojson docs/data/agua_nueva.geojson docs/data/sin_datos.geojson
+          if ! git diff --cached --quiet; then
+            git commit -m "Actualizar cartografía satelital"
+            git pull --rebase
+            git push
+          fi
